@@ -1,0 +1,355 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function getEvent(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId)).data;
+    }
+
+    function eventExists(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId));
+    }
+
+    function isEventOwner(eventId) {
+      return isVerified()
+        && eventExists(eventId)
+        && getEvent(eventId).ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'title', 'date', 'location', 'description',
+          'ownerId', 'ownerEmail', 'checkInCode', 'allowSelfCheckIn',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'date', 'location', 'description',
+          'ownerId', 'ownerEmail', 'checkInCode', 'allowSelfCheckIn',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && data.location is string && data.location.size() <= 160
+        && data.description is string && data.description.size() <= 400
+        && isValidId(data.ownerId)
+        && data.ownerEmail is string && data.ownerEmail.size() >= 3 && data.ownerEmail.size() <= 254
+        && data.checkInCode is string && data.checkInCode.size() >= 8 && data.checkInCode.size() <= 32 && data.checkInCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.allowSelfCheckIn is bool
+        && data.status is string && data.status in ['active', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEventCard(data) {
+      return data.keys().hasAll([
+          'eventId', 'ownerId', 'title', 'date', 'location',
+          'allowSelfCheckIn', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerId', 'title', 'date', 'location',
+          'allowSelfCheckIn', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 60
+        && data.location is string && data.location.size() <= 160
+        && data.allowSelfCheckIn is bool
+        && data.status is string && data.status in ['active', 'closed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendeeBase(data) {
+      return isValidId(data.eventId)
+        && isValidId(data.ownerId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && data.organization is string && data.organization.size() <= 120
+        && data.passToken is string && data.passToken.size() >= 8 && data.passToken.size() <= 64 && data.passToken.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendee(data) {
+      return isValidAttendeeBase(data)
+        && (!('substituteName' in data) || (data.substituteName is string && data.substituteName.size() <= 120))
+        && (!('substituteEmail' in data) || (data.substituteEmail is string && data.substituteEmail.size() <= 254))
+        && (
+          !('substituteEmail' in data)
+          || data.substituteEmail.size() == 0
+          || ('substituteName' in data && data.substituteName.size() > 0)
+        )
+        && (
+          (
+            data.status == 'pending'
+            && data.checkedInMethod == 'none'
+            && data.keys().hasAll([
+              'eventId', 'ownerId', 'name', 'normalizedName', 'email',
+              'organization', 'passToken', 'status', 'checkedInMethod',
+              'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'eventId', 'ownerId', 'name', 'normalizedName', 'email',
+              'organization', 'passToken', 'status', 'checkedInMethod',
+              'substituteName', 'substituteEmail',
+              'createdAt', 'updatedAt'
+            ])
+          ) || (
+            data.status == 'present'
+            && data.checkedInMethod in ['qr-kiosk', 'qr-self', 'manual']
+            && data.checkedInAt is timestamp
+            && data.keys().hasAll([
+              'eventId', 'ownerId', 'name', 'normalizedName', 'email',
+              'organization', 'passToken', 'status', 'checkedInMethod',
+              'checkedInAt', 'createdAt', 'updatedAt'
+            ])
+            && data.keys().hasOnly([
+              'eventId', 'ownerId', 'name', 'normalizedName', 'email',
+              'organization', 'passToken', 'status', 'checkedInMethod',
+              'substituteName', 'substituteEmail',
+              'checkedInAt', 'createdAt', 'updatedAt'
+            ])
+          )
+        );
+    }
+
+    function isValidSelfCheckin(data) {
+      return data.keys().hasAll([
+          'eventId', 'ownerId', 'submissionId', 'attendeeName', 'normalizedName',
+          'email', 'replacingName', 'checkInCode', 'checkedInAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'ownerId', 'submissionId', 'attendeeName', 'normalizedName',
+          'email', 'replacingName', 'checkInCode', 'checkedInAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.ownerId)
+        && isValidId(data.submissionId) && data.submissionId.size() <= 64
+        && data.attendeeName is string && data.attendeeName.size() >= 1 && data.attendeeName.size() <= 120
+        && data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && (data.email.size() == 0 || (data.email.size() >= 5 && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')))
+        && data.replacingName is string && data.replacingName.size() <= 120
+        && data.checkInCode is string && data.checkInCode.size() >= 8 && data.checkInCode.size() <= 32 && data.checkInCode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.checkedInAt is timestamp;
+    }
+
+    // --- Collection: /events/{eventId} ---
+    match /events/{eventId} {
+      allow get: if isVerified() && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().ownerEmail == request.auth.token.email
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/eventCards/$(eventId))
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.status == 'active'
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.allowSelfCheckIn == incoming().allowSelfCheckIn
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.title == incoming().title;
+
+      allow update: if isVerified()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'closed'
+        && incoming().ownerId == existing().ownerId
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'date', 'location', 'description',
+          'allowSelfCheckIn', 'checkInCode', 'status', 'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/eventCards/$(eventId))
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.status == incoming().status
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.allowSelfCheckIn == incoming().allowSelfCheckIn
+        && getAfter(/databases/$(database)/documents/eventCards/$(eventId)).data.title == incoming().title;
+
+      allow delete: if isVerified()
+        && isValidId(eventId)
+        && existing().ownerId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/eventCards/$(eventId));
+
+      // --- Subcollection: /events/{eventId}/attendees/{attendeeId} (Strictly Owner-Isolated PII) ---
+      match /attendees/{attendeeId} {
+        allow get: if isVerified()
+          && isValidId(eventId)
+          && isValidId(attendeeId)
+          && existing().ownerId == request.auth.uid
+          && isEventOwner(eventId);
+
+        allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isValidId(eventId)
+          && isValidId(attendeeId)
+          && isValidAttendee(incoming())
+          && incoming().eventId == eventId
+          && incoming().ownerId == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isEventOwner(eventId)
+          && getEvent(eventId).status != 'closed';
+
+        allow update: if isVerified()
+          && isValidId(eventId)
+          && isValidId(attendeeId)
+          && isValidAttendee(incoming())
+          && incoming().eventId == existing().eventId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && isEventOwner(eventId)
+          && getEvent(eventId).status != 'closed'
+          && (
+            // Action 1: Mark Present via Kiosk QR, Manual, or Substitute Check-In
+            (
+              incoming().passToken == existing().passToken
+              && existing().status in ['pending', 'present']
+              && incoming().status == 'present'
+              && incoming().checkedInAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'checkedInMethod', 'checkedInAt', 'substituteName', 'substituteEmail', 'updatedAt'
+              ])
+            ) ||
+            // Action 2: Undo Check-In back to Pending (clears substitute fields)
+            (
+              incoming().passToken == existing().passToken
+              && existing().status == 'present'
+              && incoming().status == 'pending'
+              && (!('substituteName' in incoming()) || incoming().substituteName == '')
+              && (!('substituteEmail' in incoming()) || incoming().substituteEmail == '')
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'checkedInMethod', 'checkedInAt', 'substituteName', 'substituteEmail', 'updatedAt'
+              ])
+            ) ||
+            // Action 3: Edit Attendee Details, Assign Substitute, or Regenerate Pass Token
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'normalizedName', 'email', 'organization', 'substituteName', 'substituteEmail', 'passToken', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified()
+          && isValidId(eventId)
+          && isValidId(attendeeId)
+          && existing().ownerId == request.auth.uid
+          && isEventOwner(eventId);
+      }
+
+      // --- Subcollection: /events/{eventId}/selfCheckins/{submissionId} ---
+      match /selfCheckins/{submissionId} {
+        allow get: if isVerified()
+          && isValidId(eventId)
+          && isValidId(submissionId)
+          && existing().ownerId == request.auth.uid
+          && isEventOwner(eventId);
+
+        allow list: if isVerified() && existing().ownerId == request.auth.uid;
+
+        // Public QR self-check-in create gated strictly by secret checkInCode and active event state
+        allow create: if isValidId(eventId)
+          && isValidId(submissionId)
+          && isValidSelfCheckin(incoming())
+          && incoming().eventId == eventId
+          && incoming().submissionId == submissionId
+          && incoming().checkedInAt == request.time
+          && eventExists(eventId)
+          && getEvent(eventId).ownerId == incoming().ownerId
+          && getEvent(eventId).allowSelfCheckIn == true
+          && getEvent(eventId).status == 'active'
+          && getEvent(eventId).checkInCode == incoming().checkInCode;
+
+        allow update: if false;
+
+        allow delete: if isVerified()
+          && isValidId(eventId)
+          && isValidId(submissionId)
+          && existing().ownerId == request.auth.uid
+          && isEventOwner(eventId);
+      }
+    }
+
+    // --- Collection: /eventCards/{eventId} (Non-PII QR Check-In Card) ---
+    match /eventCards/{eventId} {
+      allow get: if isValidId(eventId) && (
+        existing().allowSelfCheckIn == true || (isVerified() && existing().ownerId == request.auth.uid)
+      );
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(eventId)
+        && isValidEventCard(incoming())
+        && incoming().eventId == eventId
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/events/$(eventId))
+        && getAfter(/databases/$(database)/documents/events/$(eventId)).data.ownerId == request.auth.uid;
+
+      allow update: if isVerified()
+        && isValidId(eventId)
+        && isValidEventCard(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'closed'
+        && incoming().eventId == existing().eventId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'date', 'location', 'allowSelfCheckIn', 'status', 'updatedAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/events/$(eventId))
+        && getAfter(/databases/$(database)/documents/events/$(eventId)).data.status == incoming().status
+        && getAfter(/databases/$(database)/documents/events/$(eventId)).data.allowSelfCheckIn == incoming().allowSelfCheckIn
+        && getAfter(/databases/$(database)/documents/events/$(eventId)).data.title == incoming().title;
+
+      allow delete: if isVerified()
+        && isValidId(eventId)
+        && existing().ownerId == request.auth.uid
+        && !existsAfter(/databases/$(database)/documents/events/$(eventId));
+    }
+  }
+}

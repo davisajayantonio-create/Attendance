@@ -1,0 +1,6 @@
+{
+  "name": "AttendFast",
+  "description": "Fast event attendee roster management and real-time QR code check-in.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

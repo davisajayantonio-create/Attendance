@@ -1,0 +1,351 @@
+{
+  "entities": {
+    "Event": {
+      "title": "Event",
+      "description": "An organized event with an attendee roster and QR check-in configuration.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the event."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Scheduled date and time label for the event."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Venue or meeting link for the event."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400,
+          "description": "Short event summary."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the event organizer."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "description": "Verified email address of the event organizer."
+        },
+        "checkInCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Secret check-in verification code embedded in the event entrance QR URL."
+        },
+        "allowSelfCheckIn": {
+          "type": "boolean",
+          "description": "Whether attendees can self-check-in via the shared event entrance QR code."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed"],
+          "description": "Lifecycle state of the event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the event was last updated."
+        }
+      },
+      "required": [
+        "title",
+        "date",
+        "location",
+        "description",
+        "ownerId",
+        "ownerEmail",
+        "checkInCode",
+        "allowSelfCheckIn",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EventCard": {
+      "title": "EventCard",
+      "description": "Non-PII public display metadata for an event shown on QR check-in screens.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent event identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the event organizer."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the event."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Scheduled date and time label."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Venue or room label."
+        },
+        "allowSelfCheckIn": {
+          "type": "boolean",
+          "description": "Whether attendees can self-check-in via QR."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "closed"],
+          "description": "Lifecycle state of the event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerId",
+        "title",
+        "date",
+        "location",
+        "allowSelfCheckIn",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Attendee": {
+      "title": "Attendee",
+      "description": "An attendee registered on an event's roster with QR pass and attendance state.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent event identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Event organizer UID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Full name of the attendee."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Lowercase trimmed name for fast matching."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 254,
+          "description": "Optional attendee email stored in lowercase."
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Optional company, department, or role."
+        },
+        "passToken": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique QR pass token for kiosk scanning."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "present"],
+          "description": "Attendance status."
+        },
+        "checkedInMethod": {
+          "type": "string",
+          "enum": ["none", "qr-kiosk", "qr-self", "manual"],
+          "description": "How attendance was recorded."
+        },
+        "checkedInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recorded when status becomes present."
+        },
+        "substituteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Name of the person attending in place of the registered attendee."
+        },
+        "substituteEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 254,
+          "description": "Optional email of the substitute attendee."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerId",
+        "name",
+        "normalizedName",
+        "email",
+        "organization",
+        "passToken",
+        "status",
+        "checkedInMethod",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SelfCheckin": {
+      "title": "SelfCheckin",
+      "description": "A QR check-in submission from an attendee scanning the event entrance QR code.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent event identifier."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Event organizer UID."
+        },
+        "submissionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique check-in submission identifier."
+        },
+        "attendeeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Name entered by the person checking in."
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Lowercase trimmed attendee name for matching."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 254,
+          "description": "Optional attendee email."
+        },
+        "replacingName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Original registered attendee name if checking in as a substitute."
+        },
+        "checkInCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Entrance QR verification code."
+        },
+        "checkedInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the check-in."
+        }
+      },
+      "required": [
+        "eventId",
+        "ownerId",
+        "submissionId",
+        "attendeeName",
+        "normalizedName",
+        "email",
+        "replacingName",
+        "checkInCode",
+        "checkedInAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Private organizer event records including secret entrance checkInCode."
+    },
+    "/eventCards/{eventId}": {
+      "schema": { "$ref": "#/entities/EventCard" },
+      "description": "Non-PII event summary card readable by attendees scanning an active QR check-in link (no login required) and by the event owner."
+    },
+    "/events/{eventId}/attendees/{attendeeId}": {
+      "schema": { "$ref": "#/entities/Attendee" },
+      "description": "Event attendee roster PII and check-in state, strictly isolated to the verified event owner."
+    },
+    "/events/{eventId}/selfCheckins/{submissionId}": {
+      "schema": { "$ref": "#/entities/SelfCheckin" },
+      "description": "Immutable zero-login attendee self-check-in receipts submitted via the secret entrance QR code."
+    }
+  }
+}
